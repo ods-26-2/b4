@@ -68,6 +68,10 @@ class IntegrationReportTests(unittest.TestCase):
         observed_bootstraps = []
         components = ("i2",)
         suites = []
+        brokers = (
+            ("nuvem", "cloud-test:9093"),
+            ("jetson", "jetson-test:9093"),
+        )
 
         class FakeRunner:
             def run(self, suite):
@@ -90,6 +94,7 @@ class IntegrationReportTests(unittest.TestCase):
                 FakeRunner(),
                 load_suite,
                 components,
+                brokers,
             )
             self.assertEqual(
                 os.environ["ODS_KAFKA_BOOTSTRAP_SERVERS"],
@@ -98,8 +103,66 @@ class IntegrationReportTests(unittest.TestCase):
 
         self.assertEqual(
             observed_bootstraps,
-            ["34.66.235.91:9093", "172.18.4.56:9093"],
+            ["cloud-test:9093", "jetson-test:9093"],
         )
         self.assertEqual(len(suites), 2)
         self.assertEqual(records, [])
         self.assertFalse(failed)
+
+    def test_requires_explicit_test_brokers(self):
+        with self.assertRaisesRegex(RuntimeError, "ODS_KAFKA_NUVEM_BOOTSTRAP_SERVERS"):
+            run_integration._configured_brokers({})
+
+        with self.assertRaisesRegex(RuntimeError, "ODS_KAFKA_JETSON_BOOTSTRAP_SERVERS"):
+            run_integration._configured_brokers(
+                {"ODS_KAFKA_NUVEM_BOOTSTRAP_SERVERS": "cloud-test:9093"}
+            )
+
+        self.assertEqual(
+            run_integration._configured_brokers(
+                {
+                    "ODS_KAFKA_NUVEM_BOOTSTRAP_SERVERS": "cloud-test:9093",
+                    "ODS_KAFKA_JETSON_BOOTSTRAP_SERVERS": "jetson-test:9093",
+                }
+            ),
+            (
+                ("nuvem", "cloud-test:9093"),
+                ("jetson", "jetson-test:9093"),
+            ),
+        )
+
+    def test_uploads_timestamped_and_latest_report_to_gcs(self):
+        uploaded = []
+
+        class FakeBlob:
+            def __init__(self, name):
+                self.name = name
+
+            def upload_from_filename(self, filename, content_type):
+                uploaded.append((self.name, filename, content_type))
+
+        class FakeBucket:
+            def blob(self, name):
+                return FakeBlob(name)
+
+        class FakeStorageClient:
+            def bucket(self, name):
+                self.bucket_name = name
+                return FakeBucket()
+
+        report_path = Path("report.csv")
+        run_blob, latest_blob = run_integration._upload_report_to_gcs(
+            report_path,
+            "reports-test",
+            storage_client=FakeStorageClient(),
+        )
+
+        self.assertRegex(run_blob, r"^b4/relatorio_integracao_\d{8}T\d{6}\.\d{6}Z\.csv$")
+        self.assertEqual(latest_blob, "b4/latest.csv")
+        self.assertEqual(
+            uploaded,
+            [
+                (run_blob, str(report_path), "text/csv"),
+                (latest_blob, str(report_path), "text/csv"),
+            ],
+        )
