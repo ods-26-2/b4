@@ -1,3 +1,10 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+docs/arquitetura6c.txt
+docs/Guia_Kafka_B2.PDF
