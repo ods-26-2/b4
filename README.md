@@ -76,6 +76,29 @@ recente e cada execução recebe um arquivo com timestamp. A autenticação do
 Storage usa a service account do job (Application Default Credentials), sem
 chave de conta de serviço no container.
 
+Os resultados e erros dos testes de componentes são registrados no CSV; a saída
+detalhada do `unittest` não é enviada aos logs do Cloud Run. O Job termina como
+concluído quando a coleta e o salvamento/upload do relatório funcionam, mesmo
+que algum componente seja reprovado. Falhas nos testes locais do executor ou na
+gravação/upload do relatório continuam fazendo a execução terminar com erro.
+
+Para também atualizar `results/relatorio_integracao.csv` no repositório remoto a
+cada execução, configure uma Fine-grained Personal Access Token do GitHub com
+permissão `Contents: Read and write` apenas no repositório `ods-26-2/b4`.
+Armazene-a como uma versão do Secret Manager em `b4-github-token`; não a grave
+no código, no CSV nem em variáveis de texto puro do Job. Dê à service account
+`b4-runner` acesso `roles/secretmanager.secretAccessor` a esse segredo e
+configure o Job:
+
+```powershell
+gcloud run jobs update b4-integration --region $env:REGION --update-env-vars "ODS_REPORT_GITHUB_REPOSITORY=ods-26-2/b4,ODS_REPORT_GITHUB_BRANCH=main" --set-secrets "ODS_REPORT_GITHUB_TOKEN=b4-github-token:latest"
+```
+
+O branch padrão é `main`. Se a planilha remota já tiver o mesmo conteúdo,
+nenhum commit vazio é criado. Falha de autenticação ou de atualização no GitHub
+faz a execução sinalizar erro; a cópia enviada ao Cloud Storage permanece
+disponível.
+
 Exemplo de preparação no PowerShell (substitua os valores entre `<...>`):
 
 ```powershell

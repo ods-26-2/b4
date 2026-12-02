@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import base64
 import csv
+import io
 import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 import unittest
 from unittest.mock import patch
 
@@ -169,6 +174,73 @@ def _upload_report_to_gcs(
     return run_blob_name, latest_blob_name
 
 
+def _update_report_on_github(
+    report_path: Path,
+    repository: str,
+    branch: str,
+    token: str,
+) -> str | None:
+    repository_parts = repository.strip("/").split("/")
+    if len(repository_parts) != 2 or not all(repository_parts):
+        raise ValueError("ODS_REPORT_GITHUB_REPOSITORY deve ser owner/repo.")
+    if not branch.strip():
+        raise ValueError("ODS_REPORT_GITHUB_BRANCH não pode ficar vazio.")
+
+    report_content = report_path.read_bytes()
+    file_path = "results/relatorio_integracao.csv"
+    api_url = (
+        "https://api.github.com/repos/"
+        f"{repository_parts[0]}/{repository_parts[1]}/contents/{file_path}"
+    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "b4-integration",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    get_request = urllib.request.Request(
+        f"{api_url}?{urllib.parse.urlencode({'ref': branch})}",
+        headers=headers,
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(get_request, timeout=30) as response:
+            remote_file = json.load(response)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(
+            f"GitHub respondeu HTTP {error.code} ao ler {file_path} "
+            f"em {repository}:{branch}."
+        ) from error
+
+    if remote_file.get("encoding") != "base64":
+        raise RuntimeError("GitHub não retornou o CSV em formato base64.")
+    remote_content = base64.b64decode(remote_file["content"])
+    if remote_content == report_content:
+        return None
+
+    payload = {
+        "message": "Atualiza relatório de integração B4",
+        "content": base64.b64encode(report_content).decode("ascii"),
+        "sha": remote_file["sha"],
+        "branch": branch,
+    }
+    put_request = urllib.request.Request(
+        api_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={**headers, "Content-Type": "application/json"},
+        method="PUT",
+    )
+    try:
+        with urllib.request.urlopen(put_request, timeout=30) as response:
+            commit = json.load(response)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(
+            f"GitHub respondeu HTTP {error.code} ao atualizar {file_path} "
+            f"em {repository}:{branch}."
+        ) from error
+    return commit["commit"]["html_url"]
+
+
 def _load_component_suite(kafka_components: tuple[str, ...]) -> unittest.TestSuite:
     suite = unittest.TestSuite()
     for component in kafka_components:
@@ -182,9 +254,10 @@ def _load_component_suite(kafka_components: tuple[str, ...]) -> unittest.TestSui
     return suite
 
 
-def _run_broker_suites(runner, suite_loader, kafka_components, brokers):
+def _run_broker_suites(
+    runner, suite_loader, kafka_components, brokers
+) -> list[dict[str, str]]:
     records = []
-    failed = False
     for broker_name, bootstrap_servers in brokers:
         print(
             f"\n=== Barramento {broker_name}: {bootstrap_servers} ===",
@@ -198,8 +271,7 @@ def _run_broker_suites(runner, suite_loader, kafka_components, brokers):
         records.extend(
             {**record, "broker": broker_name} for record in result.records
         )
-        failed = failed or bool(result.failures or result.errors)
-    return records, failed
+    return records
 
 
 def _run_local_tests(runner):
@@ -234,8 +306,12 @@ def main() -> int:
         "s5",
         "s6",
     )
-    runner = unittest.TextTestRunner(verbosity=2, resultclass=IntegrationResult)
-    records, failed = _run_broker_suites(
+    runner = unittest.TextTestRunner(
+        stream=io.StringIO(),
+        verbosity=2,
+        resultclass=IntegrationResult,
+    )
+    records = _run_broker_suites(
         runner,
         _load_component_suite,
         kafka_components,
@@ -256,7 +332,27 @@ def main() -> int:
             "Relatório enviado ao Cloud Storage: "
             f"gs://{bucket_name}/{uploaded[0]} e gs://{bucket_name}/{uploaded[1]}"
         )
-    return 1 if failed or local_tests_failed else 0
+    repository = os.environ.get("ODS_REPORT_GITHUB_REPOSITORY", "").strip()
+    if repository:
+        token = os.environ.get("ODS_REPORT_GITHUB_TOKEN", "").strip()
+        if not token:
+            raise RuntimeError(
+                "ODS_REPORT_GITHUB_TOKEN é obrigatório quando "
+                "ODS_REPORT_GITHUB_REPOSITORY está configurado."
+            )
+        branch = os.environ.get("ODS_REPORT_GITHUB_BRANCH", "main").strip()
+        commit_url = _update_report_on_github(
+            REPORT_PATH,
+            repository,
+            branch,
+            token,
+        )
+        if commit_url:
+            print(f"Relatório atualizado no GitHub: {commit_url}")
+        else:
+            print("Relatório do GitHub já estava atualizado.")
+    # Component outcomes belong in the report; the exit code reflects executor health.
+    return 1 if local_tests_failed else 0
 
 
 if __name__ == "__main__":
