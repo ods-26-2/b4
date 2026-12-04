@@ -141,10 +141,17 @@
   },
   {
     "component": "I8",
-    "test": "",
-    "status_without_test": "BLOQUEADO",
-    "interface": "Imagem + artefatos -> ods.i8.piece_analysis",
-    "observation": "O replay depende de modelo, política, taxonomia e manifesto de imagens; esses artefatos não estão disponíveis para um fluxo completo."
+    "test": "VER1.mp4 replay vs gabarito T0–T6 (7 caixas)",
+    "status_without_test": "PENDENTE",
+    "interface": "VER1 -> classificação I8 -> ods.industria.defeito_classificado 2.0",
+    "observation": "A evidência sprint4-001 do I8 reporta 7/7 caixas corretas por maioria e 91,1% de 236 detecções corretas; usa detector local como substituto do I1 e teve 9 UNCERTAIN. Rótulos ainda aguardam revisão humana e a licença está por confirmar; falta validação ponta a ponta com I1 real no barramento."
+  },
+  {
+    "component": "A1",
+    "test": "VER1.mp4 -> ingestão I8/A1, triagem e revisão dos 7 casos",
+    "status_without_test": "PENDENTE",
+    "interface": "Evento I8 6c -> triagem A1, persistência e revisão humana",
+    "observation": "A evidência sprint4 do A1 registra 25 decisões automáticas corretas em 86 detecções de teste, sem decisão automática errada; NON_CONFORMING ainda vai para REVIEW por falta de limiar seguro de reprovação. Não há evidência da ingestão e persistência do VER1 no A1 real nem da inclusão no banco de cenários; os rótulos do vídeo aguardam revisão humana."
   },
   {
     "component": "I9",

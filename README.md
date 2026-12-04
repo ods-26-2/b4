@@ -67,6 +67,12 @@ de conexão/resposta. O relatório
 `Barramento` para distinguir os resultados de `nuvem` e `jetson`; o arquivo não
 é ignorado pelo Git e pode ser versionado junto com as alterações do projeto.
 
+O cenário real `VER1.mp4` e seu gabarito T0–T6 estão no repositório I8. A matriz
+registra I8 e A1 como `PENDENTE`: a evidência disponível é replay local do I8
+com detector substituto (não o I1 real), e ainda faltam revisão humana dos
+rótulos e comprovação de ingestão/persistência do vídeo no A1 real. Isso evita
+tratar os resultados locais como aprovação ponta a ponta da integração.
+
 ### Executar como job no Google Cloud
 
 O `Dockerfile` empacota o executor como um Cloud Run Job. O relatório permanece

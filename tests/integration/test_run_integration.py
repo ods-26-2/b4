@@ -67,6 +67,36 @@ class IntegrationReportTests(unittest.TestCase):
                 [("nuvem", "APROVADO"), ("jetson", "REPROVADO")],
             )
 
+    def test_report_includes_pending_ver1_i8_and_a1_scenarios(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            report_path = Path(temporary_directory) / "report.csv"
+            with patch.object(run_integration, "REPORT_PATH", report_path):
+                run_integration._write_report([])
+
+            with report_path.open(encoding="utf-8-sig", newline="") as report:
+                rows = list(csv.DictReader(report, delimiter=";"))
+
+        scenario_rows = [
+            row for row in rows if row["Componente"] in {"I8", "A1"}
+        ]
+        self.assertEqual(
+            [
+                (row["Barramento"], row["Componente"], row["Resultado"])
+                for row in scenario_rows
+            ],
+            [
+                ("nuvem", "I8", "PENDENTE"),
+                ("nuvem", "A1", "PENDENTE"),
+                ("jetson", "I8", "PENDENTE"),
+                ("jetson", "A1", "PENDENTE"),
+            ],
+        )
+        i8_row = next(row for row in scenario_rows if row["Componente"] == "I8")
+        a1_row = next(row for row in scenario_rows if row["Componente"] == "A1")
+        self.assertIn("T0–T6", i8_row["Teste / fluxo avaliado"])
+        self.assertIn("7/7 caixas", i8_row["Observações"])
+        self.assertIn("banco de cenários", a1_row["Observações"])
+
     def test_runs_cloud_then_jetson_with_each_bootstrap_address(self):
         observed_bootstraps = []
         components = ("i2",)
