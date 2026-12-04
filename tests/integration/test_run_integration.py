@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import csv
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
@@ -181,6 +182,15 @@ class IntegrationReportTests(unittest.TestCase):
             commit_response = {
                 "commit": {"html_url": "https://github.com/ods-26-2/b4/commit/abc"}
             }
+            execution_started_at = datetime(
+                2026,
+                12,
+                3,
+                21,
+                15,
+                30,
+                tzinfo=timezone(timedelta(hours=-3)),
+            )
 
             with patch(
                 "run_integration.urllib.request.urlopen",
@@ -194,6 +204,7 @@ class IntegrationReportTests(unittest.TestCase):
                     "ods-26-2/b4",
                     "main",
                     "test-token",
+                    execution_started_at,
                 )
 
         self.assertEqual(
@@ -213,6 +224,11 @@ class IntegrationReportTests(unittest.TestCase):
         payload = json.loads(put_request.data)
         self.assertEqual(payload["sha"], "existing-sha")
         self.assertEqual(payload["branch"], "main")
+        self.assertEqual(
+            payload["message"],
+            "Relatório B4 gerado automaticamente - início da execução: "
+            "2026-12-03T21:15:30-03:00 (horário de Brasília)",
+        )
         self.assertEqual(
             base64.b64decode(payload["content"]),
             report_content,
@@ -238,6 +254,7 @@ class IntegrationReportTests(unittest.TestCase):
                     "ods-26-2/b4",
                     "main",
                     "test-token",
+                    datetime.now(timezone(timedelta(hours=-3))),
                 )
 
         self.assertIsNone(commit_url)
@@ -319,12 +336,18 @@ class IntegrationReportTests(unittest.TestCase):
 
             self.assertEqual(run_integration.main(), 0)
 
-        mocks["_update_report_on_github"].assert_called_once_with(
-            run_integration.REPORT_PATH,
-            "ods-26-2/b4",
-            "main",
-            "test-token",
+        call_args = mocks["_update_report_on_github"].call_args.args
+        self.assertEqual(
+            call_args[:4],
+            (
+                run_integration.REPORT_PATH,
+                "ods-26-2/b4",
+                "main",
+                "test-token",
+            ),
         )
+        self.assertIsInstance(call_args[4], datetime)
+        self.assertEqual(call_args[4].utcoffset(), timedelta(hours=-3))
 
     def test_main_requires_github_token_when_repository_is_configured(self):
         with patch.multiple(

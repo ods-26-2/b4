@@ -97,7 +97,8 @@ gcloud run jobs update b4-integration --region $env:REGION --update-env-vars "OD
 O branch padrão é `main`. Se a planilha remota já tiver o mesmo conteúdo,
 nenhum commit vazio é criado. Falha de autenticação ou de atualização no GitHub
 faz a execução sinalizar erro; a cópia enviada ao Cloud Storage permanece
-disponível.
+disponível. Cada commit de relatório inclui a indicação de geração automática e
+o horário de início da execução no fuso de Brasília (UTC-03:00).
 
 Exemplo de preparação no PowerShell (substitua os valores entre `<...>`):
 

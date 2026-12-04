@@ -5,7 +5,7 @@ import csv
 import io
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 import urllib.error
@@ -23,6 +23,7 @@ BROKER_ENV_VARS = (
     ("nuvem", "ODS_KAFKA_NUVEM_BOOTSTRAP_SERVERS"),
     ("jetson", "ODS_KAFKA_JETSON_BOOTSTRAP_SERVERS"),
 )
+BRASILIA_TIMEZONE = timezone(timedelta(hours=-3))
 
 
 class IntegrationResult(unittest.TextTestResult):
@@ -179,6 +180,7 @@ def _update_report_on_github(
     repository: str,
     branch: str,
     token: str,
+    execution_started_at: datetime,
 ) -> str | None:
     repository_parts = repository.strip("/").split("/")
     if len(repository_parts) != 2 or not all(repository_parts):
@@ -218,8 +220,14 @@ def _update_report_on_github(
     if remote_content == report_content:
         return None
 
+    execution_timestamp = execution_started_at.astimezone(
+        BRASILIA_TIMEZONE
+    ).isoformat(timespec="seconds")
     payload = {
-        "message": "Atualiza relatório de integração B4",
+        "message": (
+            "Relatório B4 gerado automaticamente - "
+            f"início da execução: {execution_timestamp} (horário de Brasília)"
+        ),
         "content": base64.b64encode(report_content).decode("ascii"),
         "sha": remote_file["sha"],
         "branch": branch,
@@ -291,6 +299,7 @@ def _run_local_tests(runner):
 
 
 def main() -> int:
+    execution_started_at = datetime.now(BRASILIA_TIMEZONE)
     brokers = _configured_brokers()
     kafka_components = (
         "b2",
@@ -346,6 +355,7 @@ def main() -> int:
             repository,
             branch,
             token,
+            execution_started_at,
         )
         if commit_url:
             print(f"Relatório atualizado no GitHub: {commit_url}")
