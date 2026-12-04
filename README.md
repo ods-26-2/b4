@@ -13,13 +13,15 @@ Instale o cliente Kafka e configure, se necessário, as credenciais do Kafka:
 ```powershell
 python -m pip install -r requirements.txt
 $env:ODS_TEST_SOURCE_ID = "<source_id de teste cadastrado no ZONES do S1>"
+$env:ODS_KAFKA_NUVEM_BOOTSTRAP_SERVERS = "34.66.235.91:9093"
+$env:ODS_KAFKA_JETSON_BOOTSTRAP_SERVERS = "172.18.4.56:9093"
 python run_integration.py
 ```
 
-O executor roda a bateria completa primeiro no barramento `nuvem`
-(`34.66.235.91:9093`) e depois no `jetson` (`172.18.4.56:9093`). Os endereços
-são definidos no executor; as variáveis de segurança abaixo são compartilhadas
-pelos dois barramentos.
+O executor roda a bateria completa primeiro no barramento `nuvem` e depois no
+`jetson`. Os dois endereços são obrigatórios para evitar que uma execução use
+brokers antigos ou não pretendidos. Configure apenas os endereços de teste do
+projeto.
 
 Para Kafka gerenciado com SASL/TLS, configure as variáveis comuns usadas pela
 arquitetura:
@@ -64,3 +66,94 @@ de conexão/resposta. O relatório
 `results/relatorio_integracao.csv`, na raiz do projeto, inclui a coluna
 `Barramento` para distinguir os resultados de `nuvem` e `jetson`; o arquivo não
 é ignorado pelo Git e pode ser versionado junto com as alterações do projeto.
+
+### Executar como job no Google Cloud
+
+O `Dockerfile` empacota o executor como um Cloud Run Job. O relatório permanece
+no container e também pode ser enviado ao Cloud Storage configurando
+`ODS_REPORT_GCS_BUCKET`; o objeto `b4/latest.csv` aponta para a execução mais
+recente e cada execução recebe um arquivo com timestamp. A autenticação do
+Storage usa a service account do job (Application Default Credentials), sem
+chave de conta de serviço no container.
+
+Os resultados e erros dos testes de componentes são registrados no CSV; a saída
+detalhada do `unittest` não é enviada aos logs do Cloud Run. O Job termina como
+concluído quando a coleta e o salvamento/upload do relatório funcionam, mesmo
+que algum componente seja reprovado. Falhas nos testes locais do executor ou na
+gravação/upload do relatório continuam fazendo a execução terminar com erro.
+
+Para também atualizar `results/relatorio_integracao.csv` no repositório remoto a
+cada execução, configure uma Fine-grained Personal Access Token do GitHub com
+permissão `Contents: Read and write` apenas no repositório `ods-26-2/b4`.
+Armazene-a como uma versão do Secret Manager em `b4-github-token`; não a grave
+no código, no CSV nem em variáveis de texto puro do Job. Dê à service account
+`b4-runner` acesso `roles/secretmanager.secretAccessor` a esse segredo e
+configure o Job:
+
+```powershell
+gcloud run jobs update b4-integration --region $env:REGION --update-env-vars "ODS_REPORT_GITHUB_REPOSITORY=ods-26-2/b4,ODS_REPORT_GITHUB_BRANCH=main" --set-secrets "ODS_REPORT_GITHUB_TOKEN=b4-github-token:latest"
+```
+
+O branch padrão é `main`. Se a planilha remota já tiver o mesmo conteúdo,
+nenhum commit vazio é criado. Falha de autenticação ou de atualização no GitHub
+faz a execução sinalizar erro; a cópia enviada ao Cloud Storage permanece
+disponível. Cada commit de relatório inclui a indicação de geração automática e
+o horário de início da execução no fuso de Brasília (UTC-03:00).
+
+Exemplo de preparação no PowerShell (substitua os valores entre `<...>`):
+
+```powershell
+$env:PROJECT_ID = "<projeto-gcp>"
+$env:REGION = "<regiao>"
+$env:BUCKET = "<bucket-globalmente-unico>"
+$env:RUNNER_SERVICE_ACCOUNT = "b4-runner@$env:PROJECT_ID.iam.gserviceaccount.com"
+$env:IMAGE = "$env:REGION-docker.pkg.dev/$env:PROJECT_ID/b4/b4:latest"
+
+gcloud config set project $env:PROJECT_ID
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com storage.googleapis.com cloudscheduler.googleapis.com
+gcloud artifacts repositories create b4 --repository-format=docker --location=$env:REGION
+gcloud storage buckets create "gs://$env:BUCKET" --location=$env:REGION --uniform-bucket-level-access
+gcloud iam service-accounts create b4-runner
+gcloud storage buckets add-iam-policy-binding "gs://$env:BUCKET" --member="serviceAccount:$env:RUNNER_SERVICE_ACCOUNT" --role="roles/storage.objectUser"
+gcloud builds submit --tag $env:IMAGE .
+gcloud run jobs deploy b4-integration --image $env:IMAGE --region $env:REGION --service-account $env:RUNNER_SERVICE_ACCOUNT --tasks 1 --parallelism 1 --max-retries 0 --task-timeout 60m --set-env-vars "ODS_KAFKA_NUVEM_BOOTSTRAP_SERVERS=34.66.235.91:9093,ODS_KAFKA_JETSON_BOOTSTRAP_SERVERS=172.18.4.56:9093,ODS_REPORT_GCS_BUCKET=$env:BUCKET"
+```
+
+Compartilhe os relatórios concedendo leitura ao grupo Google dos alunos, em vez
+de tornar o bucket público:
+
+```powershell
+gcloud storage buckets add-iam-policy-binding "gs://$env:BUCKET" --member="group:<grupo-google-dos-alunos>" --role="roles/storage.objectViewer"
+```
+
+O endereço `172.18.4.56` é privado. O job não conseguirá alcançar o broker
+Jetson pela rede pública padrão do Cloud Run. Antes de executar, configure uma
+conexão de rede aprovada (por exemplo, VPN/peering e VPC egress para a VPC com
+rota até esse IP) e associe o job a essa VPC. O comando de deploy acima cria o
+job, mas não configura essa rota. Valide o acesso aos dois brokers antes de
+executar. Se Kafka exigir SASL/TLS, guarde os valores em Secret Manager e
+injete-os como variáveis de ambiente do job; não os passe na linha de comando
+nem os grave no repositório.
+
+Depois de confirmar a rede, o job pode ser executado manualmente:
+
+```powershell
+gcloud run jobs execute b4-integration --region $env:REGION --wait
+```
+
+Depois de validar uma execução manual, um exemplo de agendamento a cada seis
+horas pode ser criado assim. Mude `SCHEDULE` para escolher outro intervalo:
+
+```powershell
+$env:SCHEDULE = "0 */6 * * *"
+$env:SCHEDULER_SERVICE_ACCOUNT = "b4-scheduler@$env:PROJECT_ID.iam.gserviceaccount.com"
+gcloud iam service-accounts create b4-scheduler
+gcloud run jobs add-iam-policy-binding b4-integration --region $env:REGION --member="serviceAccount:$env:SCHEDULER_SERVICE_ACCOUNT" --role="roles/run.invoker"
+$env:RUN_URI = "https://run.googleapis.com/v2/projects/$env:PROJECT_ID/locations/$env:REGION/jobs/b4-integration:run"
+gcloud scheduler jobs create http b4-schedule --location $env:REGION --schedule $env:SCHEDULE --time-zone "America/Sao_Paulo" --uri $env:RUN_URI --http-method POST --oauth-service-account $env:SCHEDULER_SERVICE_ACCOUNT --oauth-token-scope "https://www.googleapis.com/auth/cloud-platform"
+```
+
+Para mudar a frequência depois, use `gcloud scheduler jobs update http
+b4-schedule --location $env:REGION --schedule "<novo-cron>"`. Escolha um
+intervalo que não se sobreponha à duração medida da execução. Para interromper
+o agendamento, pause o job no Cloud Scheduler.
