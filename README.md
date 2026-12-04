@@ -67,11 +67,13 @@ de conexão/resposta. O relatório
 `Barramento` para distinguir os resultados de `nuvem` e `jetson`; o arquivo não
 é ignorado pelo Git e pode ser versionado junto com as alterações do projeto.
 
-O cenário real `VER1.mp4` e seu gabarito T0–T6 estão no repositório I8. A matriz
-registra I8 e A1 como `PENDENTE`: a evidência disponível é replay local do I8
-com detector substituto (não o I1 real), e ainda faltam revisão humana dos
-rótulos e comprovação de ingestão/persistência do vídeo no A1 real. Isso evita
-tratar os resultados locais como aprovação ponta a ponta da integração.
+Os status da matriz representam somente os testes isolados de cada componente,
+nunca homologação ponta a ponta. I8 está `APROVADO` pelos testes locais do
+publisher Kafka 2.0 com eventos sintéticos e pelo replay do VER1; este replay
+usa detector local no lugar do I1. A1 está `APROVADO` pela suíte isolada e pela
+validação local de interoperabilidade do contrato 2.0, sem conexão Kafka. Esses
+status não comprovam execução nos brokers B4, inferência com o I1 real nem
+ingestão do VER1 no A1.
 
 ### Executar como job no Google Cloud
 

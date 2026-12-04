@@ -6,5 +6,7 @@ venv/
 .env
 .env.*
 !.env.example
-docs/arquitetura6c.txt
 docs/Guia_Kafka_B2.PDF
+docs/arquitetura6c.pdf
+docs/oque-se-espera.pdf
+docs/orientacao-detalhada.pdf

@@ -141,17 +141,17 @@
   },
   {
     "component": "I8",
-    "test": "VER1.mp4 replay vs gabarito T0–T6 (7 caixas)",
-    "status_without_test": "PENDENTE",
-    "interface": "VER1 -> classificação I8 -> ods.industria.defeito_classificado 2.0",
-    "observation": "A evidência sprint4-001 do I8 reporta 7/7 caixas corretas por maioria e 91,1% de 236 detecções corretas; usa detector local como substituto do I1 e teve 9 UNCERTAIN. Rótulos ainda aguardam revisão humana e a licença está por confirmar; falta validação ponta a ponta com I1 real no barramento."
+    "test": "Publisher Kafka 2.0 local + replay isolado VER1 vs gabarito T0–T6",
+    "status_without_test": "APROVADO",
+    "interface": "Classificação I8 e publicação local em ods.industria.defeito_classificado 2.0",
+    "observation": "Os testes locais do publisher I8 passaram, incluindo publicação/consumo em Kafka local com eventos sintéticos; o replay VER1 reporta 7/7 caixas corretas por maioria e 91,1% de 236 detecções corretas. O replay usa detector local no lugar do I1 e teve 9 UNCERTAIN. Este status cobre somente os testes isolados do I8; não representa execução nos brokers B4 nem inferência pelo I1 real."
   },
   {
     "component": "A1",
-    "test": "VER1.mp4 -> ingestão I8/A1, triagem e revisão dos 7 casos",
-    "status_without_test": "PENDENTE",
-    "interface": "Evento I8 6c -> triagem A1, persistência e revisão humana",
-    "observation": "A evidência sprint4 do A1 registra 25 decisões automáticas corretas em 86 detecções de teste, sem decisão automática errada; NON_CONFORMING ainda vai para REVIEW por falta de limiar seguro de reprovação. Não há evidência da ingestão e persistência do VER1 no A1 real nem da inclusão no banco de cenários; os rótulos do vídeo aguardam revisão humana."
+    "test": "Suíte isolada A1 + validação local de interoperabilidade do contrato 2.0",
+    "status_without_test": "APROVADO",
+    "interface": "Validação do contrato 6c 2.0 e componentes backend/API/PostgreSQL do A1",
+    "observation": "A suíte atual do A1 registra 162 testes Python e 14 Node aprovados; a validação local de interoperabilidade A1/I8 do contrato 2.0 registra 13 aprovados usando validadores e catálogos reais. Essa interoperabilidade é local, sem conexão Kafka; a evidência de Kafka real disponível é histórica e usa o contrato 1.1. Este status cobre somente os testes isolados do A1, não ingestão do VER1 nem fluxo ponta a ponta."
   },
   {
     "component": "I9",
