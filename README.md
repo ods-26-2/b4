@@ -58,11 +58,15 @@ para iniciar uma calibração. I6 tem uma consulta no contrato, mas o runtime do
 workspace não expõe o handler Kafka correspondente. Componentes acionados por
 mídia/stream, como I1, I4, I5 e I7, também não podem ser iniciados por uma
 mensagem do barramento no contrato atual. Não se inventam comandos para esses
-componentes.
+componentes. A suíte P6 faz uma consulta somente de leitura dos cenários
+disponíveis e valida os metadados retornados; o teste de replay continua usando
+um identificador inexistente para não iniciar reprodução.
 
 Sem `ODS_TEST_SOURCE_ID`, o teste S1 é registrado como `BLOQUEADO` em ambos os
-barramentos. Os demais testes tentam conectar a cada broker e registram falhas
-de conexão/resposta. O relatório
+barramentos. A ausência de partição atribuída no tópico de resposta também é
+registrada como `BLOQUEADO`, pois impede observar o componente e indica uma
+pendência de tópico, ACL ou broker. Problemas de conexão e respostas inválidas
+continuam sendo registrados como falhas. O relatório
 `results/relatorio_integracao.csv`, na raiz do projeto, inclui a coluna
 `Barramento` para distinguir os resultados de `nuvem` e `jetson`; o arquivo não
 é ignorado pelo Git e pode ser versionado junto com as alterações do projeto.

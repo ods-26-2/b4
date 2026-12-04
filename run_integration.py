@@ -291,6 +291,11 @@ def _run_local_tests(runner):
     )
     suite.addTests(
         unittest.defaultTestLoader.loadTestsFromName(
+            "tests.integration.test_contract_validation"
+        )
+    )
+    suite.addTests(
+        unittest.defaultTestLoader.loadTestsFromName(
             "tests.integration.test_run_integration"
         )
     )

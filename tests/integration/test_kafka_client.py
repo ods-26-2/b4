@@ -7,7 +7,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-from tests.integration.kafka_client import publish_and_wait
+from tests.integration.kafka_client import KafkaIntegrationBlocked, publish_and_wait
 
 
 class KafkaClientTests(unittest.TestCase):
@@ -79,3 +79,43 @@ class KafkaClientTests(unittest.TestCase):
         )
         self.assertEqual(result, reply)
         self.assertTrue(state["consumer_closed"])
+
+    def test_missing_reply_topic_partition_is_reported_as_blocked(self):
+        state: dict[str, object] = {}
+
+        class FakeConsumer:
+            def __init__(self, _config):
+                pass
+
+            def subscribe(self, _topics):
+                pass
+
+            def assignment(self):
+                return []
+
+            def poll(self, _timeout):
+                state["poll_called"] = True
+                return None
+
+            def close(self):
+                state["consumer_closed"] = True
+
+        fake_kafka = types.ModuleType("confluent_kafka")
+        fake_kafka.Consumer = FakeConsumer
+        fake_kafka.Producer = object
+        fake_kafka.KafkaError = type("KafkaError", (), {"_PARTITION_EOF": -191})
+        with (
+            patch.dict(os.environ, {"ODS_KAFKA_BOOTSTRAP_SERVERS": "fake:9092"}),
+            patch.dict(os.environ, {"ODS_KAFKA_READY_TIMEOUT_SECONDS": "0"}),
+            patch.dict(sys.modules, {"confluent_kafka": fake_kafka}),
+        ):
+            with self.assertRaises(KafkaIntegrationBlocked):
+                publish_and_wait(
+                    "ods.s3.alert.command",
+                    {"message_id": "command-id", "payload": {}},
+                    "ods.s3.alert.reply",
+                    lambda _message: True,
+                )
+
+        self.assertTrue(state["consumer_closed"])
+        self.assertNotIn("poll_called", state)

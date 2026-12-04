@@ -78,10 +78,10 @@
   },
   {
     "component": "P6",
-    "test": "ods.p6.replay.command -> reply correlacionada",
+    "test": "ods.p6.recordings.query + ods.p6.replay.command -> replies correlacionadas",
     "status_without_test": "PENDENTE",
-    "interface": "Comandos de gravação/replay -> replies e estado",
-    "observation": "A suíte publica SEEK para uma gravação inexistente e valida a reply de erro correlacionada, sem iniciar gravação ou reprodução."
+    "interface": "Consultas/comandos de cenários gravados e replies de P6",
+    "observation": "A suíte valida a consulta read-only de cenários e publica SEEK para uma gravação inexistente; ambos os casos verificam o contrato e a correlação, sem iniciar gravação ou reprodução."
   },
   {
     "component": "P7",

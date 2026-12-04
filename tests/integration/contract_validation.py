@@ -137,6 +137,44 @@ def validate_message(
             ):
                 errors.append(f"tracks[{index}].bbox values must be integers")
 
+    if schema == "ods.p6.recordings.reply":
+        if payload.get("status") not in {"OK", "ERROR"}:
+            errors.append("reply payload status must be OK or ERROR")
+        if payload.get("status") == "OK":
+            recordings = payload.get("recordings")
+            if not isinstance(recordings, list):
+                errors.append("successful recordings reply must contain a recordings array")
+            else:
+                for index, recording in enumerate(recordings):
+                    if not isinstance(recording, dict):
+                        errors.append(f"recordings[{index}] must be an object")
+                        continue
+                    for field in ("recording_id", "label"):
+                        if not isinstance(recording.get(field), str):
+                            errors.append(f"recordings[{index}].{field} must be a string")
+                    if not _is_datetime(recording.get("started_at")):
+                        errors.append(f"recordings[{index}].started_at must be an ISO 8601 timestamp")
+                    if "ended_at" not in recording:
+                        errors.append(f"recordings[{index}].ended_at is required")
+                    elif recording["ended_at"] is not None and not _is_datetime(
+                        recording["ended_at"]
+                    ):
+                        errors.append(
+                            f"recordings[{index}].ended_at must be an ISO 8601 timestamp or null"
+                        )
+                    sources = recording.get("sources")
+                    if not isinstance(sources, list) or not all(
+                        isinstance(source, str) for source in sources
+                    ):
+                        errors.append(f"recordings[{index}].sources must be an array of strings")
+                    duration_ms = recording.get("duration_ms")
+                    if (
+                        isinstance(duration_ms, bool)
+                        or not isinstance(duration_ms, int)
+                        or duration_ms < 0
+                    ):
+                        errors.append(f"recordings[{index}].duration_ms must be a non-negative integer")
+
     if schema == "ods.i3.calibration":
         if not _is_datetime(payload.get("valid_from")):
             errors.append("valid_from must be an ISO 8601 timestamp")

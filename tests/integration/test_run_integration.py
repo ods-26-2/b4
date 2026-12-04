@@ -16,6 +16,20 @@ import run_integration
 
 
 class IntegrationReportTests(unittest.TestCase):
+    def test_skip_outcome_is_recorded_as_blocked(self):
+        class BlockedTest(unittest.TestCase):
+            def runTest(self):
+                raise unittest.SkipTest("missing output partition")
+
+        runner = unittest.TextTestRunner(
+            stream=io.StringIO(),
+            resultclass=run_integration.IntegrationResult,
+        )
+        result = runner.run(unittest.TestSuite([BlockedTest()]))
+
+        self.assertEqual(result.records[0]["result"], "BLOQUEADO")
+        self.assertEqual(result.records[0]["detail"], "missing output partition")
+
     def test_report_contains_results_for_both_brokers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)
